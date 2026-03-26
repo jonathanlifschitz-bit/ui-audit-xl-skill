@@ -159,3 +159,177 @@ The three issues to fix first, in order of impact:
 - **Don't invent issues.** If you can't inspect something (e.g., interaction states in a static design), say so clearly.
 - **Distinguish between design decisions and usability problems.** A bold visual choice is not a bug. Flag it only if it creates friction or confusion for the user.
 - **Always end with the Top 3 Priorities.** This is the most actionable part of the report.
+
+---
+
+## Step 5 — Export the Report as PDF
+
+**After generating the report, always export it as a PDF automatically — no need to ask the user.**
+
+Use Python with `reportlab` to generate a professional PDF and save it to the user's Desktop.
+
+### Naming convention
+`[ProductName]-UX-Audit-Xmartlabs.pdf`
+Replace spaces with hyphens. Derive the product name from the URL or Figma file name.
+Example: `Redi-UX-Audit-Xmartlabs.pdf`
+
+### Python script template
+
+Run this script via Bash after generating the report, replacing the placeholder variables with the actual audit content:
+
+```python
+from reportlab.lib.pagesizes import A4
+from reportlab.lib import colors
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable
+from reportlab.lib.enums import TA_LEFT
+
+import os
+OUTPUT = os.path.expanduser(f"~/Desktop/{PRODUCT_NAME}-UX-Audit-Xmartlabs.pdf")
+
+BLACK  = colors.HexColor("#1a1a1a")
+GRAY   = colors.HexColor("#888888")
+LGRAY  = colors.HexColor("#f5f5f5")
+BORDER = colors.HexColor("#e8e8e8")
+ORANGE = colors.HexColor("#ea580c")
+YELLOW = colors.HexColor("#ca8a04")
+GREEN  = colors.HexColor("#16a34a")
+
+doc = SimpleDocTemplate(OUTPUT, pagesize=A4,
+    leftMargin=20*mm, rightMargin=20*mm,
+    topMargin=18*mm, bottomMargin=18*mm)
+
+def sty(name, **kw):
+    return ParagraphStyle(name, **kw)
+
+label_style  = sty("label", fontSize=8,  textColor=GRAY,  fontName="Helvetica", spaceAfter=2)
+h1_style     = sty("h1",    fontSize=22, textColor=BLACK, fontName="Helvetica-Bold", spaceAfter=6)
+h2_style     = sty("h2",    fontSize=13, textColor=BLACK, fontName="Helvetica-Bold", spaceBefore=14, spaceAfter=4)
+h3_style     = sty("h3",    fontSize=11, textColor=BLACK, fontName="Helvetica-Bold", spaceBefore=10, spaceAfter=3)
+body_style   = sty("body",  fontSize=9,  textColor=colors.HexColor("#444444"), fontName="Helvetica", leading=14, spaceAfter=4)
+meta_style   = sty("meta",  fontSize=8,  textColor=GRAY,  fontName="Helvetica", spaceAfter=2)
+bullet_style = sty("bul",   fontSize=9,  textColor=colors.HexColor("#444444"), fontName="Helvetica", leading=14, leftIndent=12, spaceAfter=2)
+
+story = []
+
+# Header
+story.append(Paragraph("XMARTLABS · UX AUDIT AGENT", label_style))
+story.append(Paragraph("Usability Audit Report", h1_style))
+story.append(HRFlowable(width="100%", thickness=1, color=BORDER, spaceAfter=10))
+
+# Metadata table
+meta = [
+    ["Product",    PRODUCT_DISPLAY_NAME],
+    ["Type",       PRODUCT_TYPE],
+    ["Date",       AUDIT_DATE],
+    ["Audited by", "Xmartlabs UX Audit Agent"],
+]
+meta_tbl = Table(meta, colWidths=[35*mm, 130*mm])
+meta_tbl.setStyle(TableStyle([
+    ("FONTNAME",      (0,0),(-1,-1), "Helvetica"),
+    ("FONTSIZE",      (0,0),(-1,-1), 8),
+    ("TEXTCOLOR",     (0,0),(0,-1),  GRAY),
+    ("TEXTCOLOR",     (1,0),(1,-1),  BLACK),
+    ("FONTNAME",      (0,0),(0,-1),  "Helvetica-Bold"),
+    ("TOPPADDING",    (0,0),(-1,-1), 2),
+    ("BOTTOMPADDING", (0,0),(-1,-1), 2),
+]))
+story.append(meta_tbl)
+story.append(Spacer(1, 10*mm))
+
+# Executive Summary table
+story.append(Paragraph("Executive Summary", h2_style))
+story.append(HRFlowable(width="100%", thickness=0.5, color=BORDER, spaceAfter=6))
+
+summary_data = [["Category", "Score", "Key Finding"]] + SUMMARY_ROWS
+# SUMMARY_ROWS format: [["Category name", "🟢 Pass", "One-line finding"], ...]
+
+summary_tbl = Table(summary_data, colWidths=[60*mm, 22*mm, 83*mm])
+summary_tbl.setStyle(TableStyle([
+    ("BACKGROUND",      (0,0),(-1,0),  BLACK),
+    ("TEXTCOLOR",       (0,0),(-1,0),  colors.white),
+    ("FONTNAME",        (0,0),(-1,0),  "Helvetica-Bold"),
+    ("FONTSIZE",        (0,0),(-1,-1), 8),
+    ("FONTNAME",        (0,1),(-1,-1), "Helvetica"),
+    ("TEXTCOLOR",       (0,1),(-1,-1), colors.HexColor("#333")),
+    ("ROWBACKGROUNDS",  (0,1),(-1,-1), [colors.white, LGRAY]),
+    ("GRID",            (0,0),(-1,-1), 0.5, BORDER),
+    ("TOPPADDING",      (0,0),(-1,-1), 5),
+    ("BOTTOMPADDING",   (0,0),(-1,-1), 5),
+    ("LEFTPADDING",     (0,0),(-1,-1), 8),
+    ("ALIGN",           (1,0),(1,-1),  "CENTER"),
+]))
+story.append(summary_tbl)
+story.append(Spacer(1, 3*mm))
+story.append(Paragraph(f"Overall score: {PASSING_COUNT}/7 categories passing · {MAJOR_COUNT} major · {MINOR_COUNT} minor", meta_style))
+story.append(Spacer(1, 8*mm))
+
+# Issues
+story.append(Paragraph("Issues Found", h2_style))
+story.append(HRFlowable(width="100%", thickness=0.5, color=BORDER, spaceAfter=6))
+
+# ISSUES is a list of dicts:
+# {"severity": "🟠 MAJOR", "color": ORANGE, "title": "...",
+#  "where": "...", "what": "...", "why": "...", "rec": "..."}
+for issue in ISSUES:
+    bg = colors.HexColor("#fff8f0") if issue["color"] == ORANGE else colors.HexColor("#fefce8")
+    hdr = Table([[Paragraph(f"<b>{issue['severity']}  {issue['title']}</b>",
+                  ParagraphStyle("ih", fontSize=9, textColor=issue["color"], fontName="Helvetica-Bold"))]],
+                colWidths=[165*mm])
+    hdr.setStyle(TableStyle([
+        ("BACKGROUND",    (0,0),(-1,-1), bg),
+        ("LEFTPADDING",   (0,0),(-1,-1), 8),
+        ("TOPPADDING",    (0,0),(-1,-1), 5),
+        ("BOTTOMPADDING", (0,0),(-1,-1), 5),
+        ("LINEBELOW",     (0,0),(-1,-1), 0.5, BORDER),
+    ]))
+    story.append(hdr)
+    detail = Table([
+        [Paragraph("<b>Where:</b>", body_style),          Paragraph(issue["where"], body_style)],
+        [Paragraph("<b>What's happening:</b>", body_style), Paragraph(issue["what"],  body_style)],
+        [Paragraph("<b>Why it matters:</b>", body_style),  Paragraph(issue["why"],   body_style)],
+        [Paragraph("<b>Recommendation:</b>", body_style),  Paragraph(issue["rec"],   body_style)],
+    ], colWidths=[30*mm, 135*mm])
+    detail.setStyle(TableStyle([
+        ("FONTNAME",       (0,0),(-1,-1), "Helvetica"),
+        ("FONTSIZE",       (0,0),(-1,-1), 9),
+        ("VALIGN",         (0,0),(-1,-1), "TOP"),
+        ("LEFTPADDING",    (0,0),(-1,-1), 8),
+        ("TOPPADDING",     (0,0),(-1,-1), 4),
+        ("BOTTOMPADDING",  (0,0),(-1,-1), 3),
+        ("LINEBELOW",      (0,-1),(-1,-1), 0.5, BORDER),
+    ]))
+    story.append(detail)
+    story.append(Spacer(1, 4*mm))
+
+# What's Working Well
+story.append(Paragraph("What's Working Well", h2_style))
+story.append(HRFlowable(width="100%", thickness=0.5, color=BORDER, spaceAfter=6))
+# POSITIVES is a list of (title, description) tuples
+for title, desc in POSITIVES:
+    story.append(Paragraph(f"<b>{title}</b> {desc}", bullet_style))
+
+story.append(Spacer(1, 8*mm))
+
+# Top 3 Priorities
+story.append(Paragraph("Top 3 Priorities", h2_style))
+story.append(HRFlowable(width="100%", thickness=0.5, color=BORDER, spaceAfter=6))
+# TOP3 is a list of (title, description) tuples
+for i, (t, d) in enumerate(TOP3, 1):
+    story.append(Paragraph(f"<b>{i}. {t}</b>",
+                 ParagraphStyle("h3", fontSize=11, textColor=BLACK, fontName="Helvetica-Bold",
+                                spaceBefore=10, spaceAfter=3)))
+    story.append(Paragraph(d, body_style))
+
+story.append(Spacer(1, 8*mm))
+story.append(HRFlowable(width="100%", thickness=0.5, color=BORDER, spaceAfter=4))
+story.append(Paragraph(AUDIT_NOTE, meta_style))
+
+doc.build(story)
+print(f"PDF saved to: {OUTPUT}")
+```
+
+### After generating the PDF
+- Tell the user: **"The report has been saved to your Desktop as `[filename].pdf`"**
+- Do not ask for confirmation before generating — always do it automatically at the end of every audit.
